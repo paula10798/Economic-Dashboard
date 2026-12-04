@@ -13,9 +13,9 @@ countries:
     name: Netherlands
 
 indicators:
-  hcip_inflation:
-    label: HCIP inflation, all items (annual % change)
-    dataset: HCIP
+  hicp_inflation:
+    label: HICP inflation, all items (annual % change)
+    dataset: HICP
     key: "M.{country}.N.000000.4D0.ANR"
     frequency: monthly
     unit: "% y/y"

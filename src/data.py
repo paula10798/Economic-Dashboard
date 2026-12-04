@@ -4,6 +4,7 @@
 
 import io
 import time
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -45,7 +46,7 @@ def fetch_with_cache(dataset, key, max_age_hours=24, start=None):
     # A wrapper around fetch_series that avoids re-downloading
   
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = CACHE_DIR / f"{dataset}_{key}.csv"
+    cache_file = CACHE_DIR / f"{dataset}_{key}_{date.today().isoformat()}.csv"
 
     # If the file exists and is less than 24hrs old, it reads the saved copy and returns it
     if cache_file.exists():
@@ -94,8 +95,8 @@ def fetch_all(config, start=None):
     if not frames:
         raise RuntimeError("No series could be downloaded. Check keys and connection.")
 
-  # Stacks all series into one long table with columns date, country, indicator and value
-  return pd.concat(frames, ignore_index=True)
+    # Stacks all series into one long table with columns date, country, indicator and value
+    return pd.concat(frames, ignore_index=True)
 
 
 if __name__ == "__main__":
