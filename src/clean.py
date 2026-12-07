@@ -2,6 +2,11 @@
 
 ## Tidy format: date, country, indicator, value.
 
+## Each indicator in config.yaml can set:
+##  frequency: daily | monthly | quarterly | annual  (default monthly)
+##  max_jump: flag changes larger than this between observations (optional)
+##  value_range: [low, high] plausible range (optional)
+
 ## Input handled here: a spreadsheet (.xlsx/.xls) or CSV whose rows look like
 ## - date,value
 ## - 2015-01-01,-0.6
@@ -20,6 +25,24 @@ import pandas as pd
 import yaml
 
 TIDY_COLUMNS = ["date", "country", "indicator", "value"]
+
+# pandas period codes used to snap dates to the start of their period
+PERIOD_CODE = {"daily": None, "monthly": "M", "quarterly": "Q", "annual": "Y"}
+# pandas date_range codes used to look for missing periods (daily is skipped)
+RANGE_CODE = {"monthly": "MS", "quarterly": "QS", "annual": "YS"}
+
+def check_frequency(frequency):
+    if frequency not in PERIOD_CODE:
+        raise ValueError(f"Unknown '{frequency}', Use one of {list(PERIOD_CODE)}.")
+
+def snap_to_period_start(dates, frequency):
+    # Move dates to the first day of their month / quarter/ year (daily: just drop the time).
+
+    code = PERIOD_CODE[frequency]
+    if code is None: 
+        return dates.dt.normalise()
+    return dates.dt.to_period(code).dt.to_timestamp()
+
 
 
 # ------------------------------------------------------------------------ reading
@@ -65,12 +88,15 @@ def to_tidy(parts, country, indicator):
 
 
 # ------------------------------------------------------------------------ validating
-def validate(df, max_jump=2.0, value_range=(-5.0, 30.0)):
+def validate(df, frequency="monthly", max_jump=None, value_range=None):
     # Check a tidy DataFrame and return a table of issues (empty = all clear)
 
+    # frequency: daily, monthly, quarterly or annual
     # max_jump: flag month-to-month changes larger than this many percentage points
-    # value_range: flag values outside (low, high)
+    #           (None = skip the check)
+    # value_range: (low, high) plausible range (None = skip check)
 
+    check_frequency()
     issues = []
 
     def add(country, indicator, date, check, detail):
@@ -103,12 +129,13 @@ def validate(df, max_jump=2.0, value_range=(-5.0, 30.0)):
             add(country, indicator, d, "duplicate_date", "Date appears more than once")
         
         # 4. Dates not on the first day of the month
-        for d in valid.loc[valid["date"].dt.day != 1, "date"]:
-            add(country, indicator, d, "not_month_start", "Monthly data should use day 1")
+        snapped = snap_to_period_start(valid["date"], frequency)
+        for d in valid.loc[valid["date"] != snapped, "date"]:
+            add(country, indicator, d, "not_period_start", f"{frequency.capitalize()} data should use the first day of the period")
         
-        # 5. Missing months in the middle of the series
-        if not valid.empty:
-            expected = pd.date_range(valid["date"].min(), valid["date"].max(), freq="MS")
+        # 5. Missing months in the middle of the series (not checked for the daily data)
+        if frequency in RANGE_CODE and not valid.empty:
+            expected = pd.date_range(validn"date"].min(), valid["date"].max(), freq="MS")
             present = valid["date"].dt.to_period("M").dt.to_timestamp()
             for d in expected.difference(present):
                 add(country, indicator, d, "missing_month", "No row for this month")

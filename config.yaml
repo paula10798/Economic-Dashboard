@@ -19,4 +19,7 @@ indicators:
     key: "M.{country}.N.000000.4D0.ANR"
     frequency: monthly
     unit: "% y/y"
+    max_jump: 2.0            # optional:flag changes bigger than this
+    value_range: [-5, 30]    # optional: flag values outside of this range
+    midpoint: 2              # optional: heatmap colour centre (inflation target)
 
