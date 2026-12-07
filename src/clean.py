@@ -135,22 +135,25 @@ def validate(df, frequency="monthly", max_jump=None, value_range=None):
         
         # 5. Missing months in the middle of the series (not checked for the daily data)
         if frequency in RANGE_CODE and not valid.empty:
-            expected = pd.date_range(validn"date"].min(), valid["date"].max(), freq="MS")
-            present = valid["date"].dt.to_period("M").dt.to_timestamp()
-            for d in expected.difference(present):
-                add(country, indicator, d, "missing_month", "No row for this month")
+            expected = pd.date_range(snapped.min(), snapped.max(), freq=RANGE_CODE[frequency])
+            for d in expected.difference(pd.DatetimeIndex(snapped)):
+                add(country, indicator, d, "missing_period", "No row for this period")
         
         # 6. Values outside a plausible range
-        low, high = value_range
-        out = valid[(valid["value"] < low) | (valid["value"] > high)]
-        for d, v in zip(out["date"], out["value"]):
-            add(country, indicator, d, "out_of_range", f"Value {v} outside {low} to {high}")
+        if value_range is not None:
+            low, hogh = value_range
+            out = valid[(valid["value"] < low) | (valid["value"] > high)]
+            for d, v in zip(out["date"], out["value"]):
+                add(country, indicator, d, "out_of_range", f"Value {v} outside {low} to {high}")
+
         
         # 7. Large month-to-month jumps
-        series = valid.drop_duplicates("date").sort_values("date")
-        change = series["value"].diff().abs()
-        for d, c in zip(series.loc[change > max_jump, "date"], change[change > max_jump]):
-            add(country, indicator, d, "large_jump", f"Changed by {c:.2f} points vs previous month")
+        if max_jump is not None:
+            series = valid.drop_duplicates("date").sort_values("date")
+            change = series["value"].diff().abs()
+            flagged = change > max_jump
+            for d, c in zip(series.loc[flagged, "date"], change[flagged]):
+                add(country, indicator, d, "large_jump", f"Changed by {c:.2f} vs previous observation")
         
     return pd.DataFrame(
         issues, columns=["country", "indicator", "date", "check", "detail"]
@@ -158,30 +161,33 @@ def validate(df, frequency="monthly", max_jump=None, value_range=None):
 
 
 # ------------------------------------------------------------------------ cleaning
-def clean(df):
-    # Return a sorted, de-duplicated copy with all dates set to the 1st of the month 
+def clean(df, frequency="monthly"):
+    # Return a sorted, de-duplicated copy with all dates set to the start of their period.
     
     # Rows with unreadable dates are dropped. Missing values are kept (as NaN)
     # so gaps stay visible in charts instead of being siliently filled.
 
+    check_frequency(frequency)
+
     out  = df.dropna(subset=["date"]).copy()
-    out["date"] = out["date"].dt.to_period("M").dt.to_timestamp()
+    out["date"] = snap_to_period_start(out["date"], frequency)
     out = out.sort_values(["country", "indicator", "date"])
     out = out.drop_duplicates(subset=["country", "indicator", "date"], keep="last")
     return out.reset_index(drop=True)
 
-def load_and_clean(path, country, indicator, **validate_kwargs):
+def load_and_clean(path, country, indicator, frequency="monthly", **validate_kwargs):
     # Full pipeline for one file. Returns (clean_df, issues_df).
 
     parts = split_columns(read_raw(path))
     tidy = to_tidy(parts, country, indicator)
-    issues = validate(tidy, **validate_kwargs)
-    return clean(tidy), issues
+    issues = validate(tidy, frequency=frequency, **validate_kwargs) # VALIDATE BEFORE CLEANING
+    return clean(tidy, frequency=frequency), issues
 
 def load_all(folder="data/raw", config_path="config.yaml", **validate_kwargs):
     # Load every file that config.yaml expects, named <dataset>_<key>.csv.
 
     # Example: HCIP_M.DE.000000.4D0.ANR.csv for Germany
+    # Frequency and validation settings are taken from each indaictor's entry.
     # Returns (clean_df, issues_df) covering all countries and indicators.
 
     with open(config_path, encoding="utf-8") as f:
@@ -191,6 +197,12 @@ def load_all(folder="data/raw", config_path="config.yaml", **validate_kwargs):
 
     for indicator, spec in config["indicators"].items():
         key_template = spec["key"]
+        settings = {
+            "frequency": spec.get("frequency", "monthly"),
+            "max_jump": spec.get("max_jump"),
+            "value_range": tuple(spec["value_range"]) if "value_range" in spec else None
+        }
+
         if "{country}" in key_template:
             countries = [c["code"] for c in config["countries"]]
         else:
@@ -202,7 +214,7 @@ def load_all(folder="data/raw", config_path="config.yaml", **validate_kwargs):
             if not path.exists():
                 missing.append(path.name)
                 continue
-            cleaned, issues = load_and_clean(path, country, indicator, **validate_kwargs)
+            cleaned, issues = load_and_clean(path, country, indicator, **settings)
             frames.append(cleaned)
             issue_tables.append(issues)
     
@@ -228,7 +240,8 @@ if __name__ == "__main__":
         help="One .xlsx/.xls/.xlsm/.csv file. Leave out to load every file listed in config.yaml."
     )
     parser.add_argument("--country", help="Code for a single file e.g. U2, DE, FR")
-    parser.add_argument("--indicator", help="Indicator name for a single file")
+    parser.add_argument("--indicator", default="hicp_inflation")
+    parser.add_argument("--frequency", default="monthly", choices=list(PERIOD_CODE))
     parser.add_argument("--folder", default="data/raw", help="Folder used when no file is given")
     args = parser.parse_args()
 
@@ -237,7 +250,7 @@ if __name__ == "__main__":
     else:
         if not args.country:
             parse.error("--country is required when a single file is given.")
-        cleaned, issues = load_and_clean(args.path, args.country, args.indicator)
+        cleaned, issues = load_and_clean(args.path, args.country, args.indicator, frequency=args.frequency)
 
     print(f"\nRows after cleaning: {len(cleaned)}")
     print(cleaned.head())
