@@ -20,6 +20,15 @@ def load_config(path="config.yaml"):
     with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
+def parse_period(values):
+    # Convert ECB TIME_PERIOD text (2015-01, 2015-01-05, 2015-Q1, 2015) to dates
+    # Quarterly values become the first day of the quarter
+
+    text = values.astype(str)
+    if text.str.contains("Q").any():
+        return pd.Series(pd.PeriodIndex(text, freq="Q").to_timestamp(), index=values.index)
+    return pd.to_datetime(text)
+
 
 def fetch_series(dataset, key, start=None, timeout=30):
     # Downloads one ECB series as a DataFrame with columns: date, value
