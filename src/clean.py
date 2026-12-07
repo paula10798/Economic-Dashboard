@@ -40,7 +40,7 @@ def snap_to_period_start(dates, frequency):
 
     code = PERIOD_CODE[frequency]
     if code is None: 
-        return dates.dt.normalise()
+        return normalize()
     return dates.dt.to_period(code).dt.to_timestamp()
 
 
@@ -67,7 +67,7 @@ def split_columns(raw):
     
     parts.columns = ["date", "value"]
     for col in parts.columns:
-        parts[col] = parts[col].str.strip().str.strip('"').str.strip("'")
+        parts[col] = parts[col].str.strip().str.strip('"\'').str.strip()
     
     # Drop the header row ("date,value") if present
     parts = parts[parts["date"].str.lower() != "date"]
@@ -96,7 +96,7 @@ def validate(df, frequency="monthly", max_jump=None, value_range=None):
     #           (None = skip the check)
     # value_range: (low, high) plausible range (None = skip check)
 
-    check_frequency()
+    check_frequency(frequency)
     issues = []
 
     def add(country, indicator, date, check, detail):
@@ -141,7 +141,7 @@ def validate(df, frequency="monthly", max_jump=None, value_range=None):
         
         # 6. Values outside a plausible range
         if value_range is not None:
-            low, hogh = value_range
+            low, high = value_range
             out = valid[(valid["value"] < low) | (valid["value"] > high)]
             for d, v in zip(out["date"], out["value"]):
                 add(country, indicator, d, "out_of_range", f"Value {v} outside {low} to {high}")
@@ -260,7 +260,7 @@ if __name__ == "__main__":
         cleaned, issues = load_all(args.folder)
     else:
         if not args.country:
-            parse.error("--country is required when a single file is given.")
+            parser.error("--country is required when a single file is given.")
         cleaned, issues = load_and_clean(args.path, args.country, args.indicator, frequency=args.frequency)
 
     print(f"\nRows after cleaning: {len(cleaned)}")

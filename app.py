@@ -13,8 +13,9 @@ import yaml
 
 from src import charts
 
-###NEED TO MODIFY PATH BELOW SO THAT IT CAPTURES THE LATEST FILE FROM THE FOLDER WITH THE LATEST DATE (NOT TODAY)
-DATA_FILE = Path("data/processed/all_series.csv")
+_files = sorted(Path("data/processed").glob("all_series_????_??_??.csv"))
+DATA_FILE = _files[-1] if _files else None
+                     
 CONFIG_FILE = Path("config.yaml")
 
 st.set_page_config(page_title="EU Economies Dashboard", layout="wide")
