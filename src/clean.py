@@ -183,6 +183,17 @@ def load_and_clean(path, country, indicator, frequency="monthly", **validate_kwa
     issues = validate(tidy, frequency=frequency, **validate_kwargs) # VALIDATE BEFORE CLEANING
     return clean(tidy, frequency=frequency), issues
 
+def find_file(folder, dataset, key):
+    # Latest dated file (<dataset>_<key>_YYYY-MM-DD.csv), else the undated name
+
+    folder = Path(folder)
+
+    dated = sorted(folder.glob(f"{dataset}_{key}_????_??_??.csv"))
+    if dated:
+        return dated[-1]     # ISO dates sort correctly, so last = most recent
+    plain = folder / f"{dataset}_{key}.csv"
+    return plain if plain.exists() else None
+
 def load_all(folder="data/raw", config_path="config.yaml", **validate_kwargs):
     # Load every file that config.yaml expects, named <dataset>_<key>.csv.
 
@@ -210,9 +221,9 @@ def load_all(folder="data/raw", config_path="config.yaml", **validate_kwargs):
 
         for country in countries:
             key = key_template.format(country=country) 
-            path = Path(folder) / f"{spec['dataset']}_{key}.csv"
-            if not path.exists():
-                missing.append(path.name)
+            path = find_file(folder, spec["dataset"], key)
+            if path is None:
+                missing.append(f"{spec['dataset']}_{key}_<date>.csv")
                 continue
             cleaned, issues = load_and_clean(path, country, indicator, **settings)
             frames.append(cleaned)
