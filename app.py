@@ -58,6 +58,9 @@ indicator = st.sidebar.selectbox(
 )
 spec = indicators[indicator]
 unit = spec.get("unit", "")
+frequency = spec.get("frequency", "monthly")
+period_word = charts.PERIOD_WORD[frequency]
+slider_format = "DD MMM YYYY" if frequency == "daily" else "MMM YYYY"
 
 d = data[data["indicator"] == indicator]
 
@@ -75,7 +78,7 @@ start, end = st.sidebar.slider(
     min_value=min_date,
     max_value=max_date,
     value=(min_date, max_date),
-    format="MMM YYYY"
+    format=slider_format
 )
 
 filtered = d[
@@ -101,10 +104,10 @@ for col, in (_, row) in zip(cols, latest.iterrows()):
     col.metric(
         label=names.get(row["country"], row["country"]),
         value=f"{row['value']:.1f}",
-        delta=f"{row['change']:.1f} vs prior month",
+        delta=f"{row['change']:.1f} vs prior {period_word}",
         delta_color="off"
     )
-    col.caption(f"Latest: {row['date']:%b %Y}")
+    col.caption(f"Latest: {charts.format_period(row['date'], frequency)}")
 
 show(charts.line_chart(filtered, names, f"{spec['label']} over time", unit))
 
@@ -116,9 +119,10 @@ with right:
         charts.heatmap(
             filtered, 
             names,
-            "Last 12 months",
-            months=12,
-            midpoint=2 if indicator =="hicp inflation" else None
+            "Most recent periods",
+            periods=12 if frequency in ("daily", "monthly") else 8, 
+            frequency=frequency,
+            midpoint=spec.get("midpoint")
         )
     )
 
