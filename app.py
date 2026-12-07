@@ -13,7 +13,7 @@ import yaml
 
 from src import charts
 
-_files = sorted(Path("data/processed").glob("all_series_????_??_??.csv"))
+_files = sorted(Path("data/processed").glob("all_series_????-??-??.csv"))
 DATA_FILE = _files[-1] if _files else None
                      
 CONFIG_FILE = Path("config.yaml")
@@ -24,12 +24,12 @@ st.set_page_config(page_title="EU Economies Dashboard", layout="wide")
 @st.cache_data
 def load_config():
     with open(CONFIG_FILE, encoding="utf-8") as f:
-        return yaml.safe_load()
+        return yaml.safe_load(f)
 
 
 @st.cache_data
-def load_data():
-    return pd.read_csv(DATA_FILE, parse_dates=["date"])
+def load_data(path):
+    return pd.read_csv(path, parse_dates=["date"])
 
 def show(fig):
     # Display a Plotly figure full-width (works across Streamlit versions)
@@ -41,14 +41,14 @@ def show(fig):
 
 
 # ------------------------------------------------------------ load
-if not DATA_FILE.exists():
-    st.error(f"{DATA_FILE} not found. Run 'python src/clean.py' first.")
+if DATA_FILE is None:
+    st.error("No cleaned data found in data/processed. Run 'python src/clean.py' first.")
     st.stop()
 
 config = load_config()
-names = {c["code"]: c["name"] for c in config["cuntries"]}
+names = {c["code"]: c["name"] for c in config["countries"]}
 indicators = config["indicators"]
-data = load_data()
+data = load_data(DATA_FILE)
 
 # ------------------------------------------------------------ sidebar
 st.sidebar.header("Filters")
@@ -67,7 +67,7 @@ d = data[data["indicator"] == indicator]
 
 countries = st.sidebar.multiselect(
     "Countries",
-    options=sorted(d["country"].unique(), key=lambda c: names,get(c, c)),
+    options=sorted(d["country"].unique(), key=lambda c: names.get(c, c)),
     default=sorted(d["country"].unique(), key=lambda c: names.get(c, c)),
     format_func=lambda c: names.get(c, c)
 )
@@ -101,11 +101,11 @@ order = {code: i for i, code in enumerate(names)}
 latest = latest.sort_values("country", key=lambda s: s.map(order)).reset_index(drop=True)
 
 cols = st.columns(len(latest))
-for col, in (_, row) in zip(cols, latest.iterrows()):
+for col, (_, row) in zip(cols, latest.iterrows()):
     col.metric(
         label=names.get(row["country"], row["country"]),
         value=f"{row['value']:.1f}",
-        delta=f"{row['change']:.1f} vs prior {period_word}",
+        delta=f"{row['change']:+.1f} vs prior {period_word}",
         delta_color="off"
     )
     col.caption(f"Latest: {charts.format_period(row['date'], frequency)}")
@@ -128,6 +128,6 @@ with right:
     )
 
 st.caption(
-    "Source: ECB Data Portal. Values are as downloaded and cleaned by this project;"
+    "Source: ECB Data Portal. Values are as downloaded and cleaned by this project; "
     "see the README for the validation checks applied."
 )

@@ -40,7 +40,7 @@ def snap_to_period_start(dates, frequency):
 
     code = PERIOD_CODE[frequency]
     if code is None: 
-        return normalize()
+        return dates.dt.normalize()
     return dates.dt.to_period(code).dt.to_timestamp()
 
 
@@ -188,7 +188,7 @@ def find_file(folder, dataset, key):
 
     folder = Path(folder)
 
-    dated = sorted(folder.glob(f"{dataset}_{key}_????_??_??.csv"))
+    dated = sorted(folder.glob(f"{dataset}_{key}_????-??-??.csv"))
     if dated:
         return dated[-1]     # ISO dates sort correctly, so last = most recent
     plain = folder / f"{dataset}_{key}.csv"

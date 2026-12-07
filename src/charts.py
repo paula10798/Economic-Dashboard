@@ -2,7 +2,7 @@
 # Each takes tidy data (date, country, indicator, value) and returns a figure, so the same chart can be reused on any page.
 
 import pandas as pd
-import plotly.express as ps
+import plotly.express as px
 import plotly.graph_objects as go
 
 def add_names(df, names):
@@ -29,7 +29,7 @@ def format_period(date, frequency="monthly"):
 def latest_values(df):
     # Latest non-missing value per country, with the change vs the previous month.
 
-    d = df.dropna(subset=["value"].sort_values("date"))
+    d = df.dropna(subset=["value"]).sort_values("date")
     rows = []
 
     for country, g in d.groupby("country"):
@@ -51,11 +51,11 @@ def line_chart(df, names, title, unit=""):
 
     d = add_names(df, names)
 
-    fig = px.lin(
+    fig = px.line(
         d, 
         x="date",
         y="value",
-        colour="country_name",
+        color="country_name",
         title=title,
         labels={"date": "", "value": unit, "country_name": "Country"}
     )
@@ -79,10 +79,10 @@ def latest_bar(latest, names, title, unit=""):
         y="value",
         text="value",
         title=title,
-        labels={"country_name:" "", "value": unit}
+        labels={"country_name": "", "value": unit}
     )
 
-    fig.update_trace(texttemplate="%{text:.1f}", textposition="outside")
+    fig.update_traces(texttemplate="%{text:.1f}", textposition="outside")
 
     fig.update_layout(margin=dict(l=10, r=10, t=50, b=10))
 
@@ -98,18 +98,18 @@ def heatmap(df, names, title, periods=12, frequency="monthly", midpoint=None):
 
     if frequency == "daily":
         d = d.assign(date=d["date"].dt.to_period("M").dt.to_timestamp())
-        d = d.groupby(["country_name" "date"], as_index=False)["value"].mean()
+        d = d.groupby(["country_name", "date"], as_index=False)["value"].mean()
         frequency = "monthly"
 
     step = PERIOD_STEP_MONTHS[frequency]
-    cutoff = d["date"].max() - pd.DateOffset(months=step * (periods = 1))
+    cutoff = d["date"].max() - pd.DateOffset(months=step * (periods - 1))
     d = d[d["date"] >= cutoff]
     table = d.pivot_table(index="country_name", columns="date", values="value")
 
     fig = go.Figure(
         go.Heatmap(
-            z=table.values
-            x=[format_period(c, frequency), for c in table.columns],
+            z=table.values,
+            x=[format_period(c, frequency) for c in table.columns],
             y=list(table.index),
             colorscale="RdYlBu_r",
             zmid=midpoint,
